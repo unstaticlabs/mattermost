@@ -3,6 +3,42 @@
 Write the newest entry at the top. Each entry gives the target, the
 decisions about the STOP and REVIEW items, and the result.
 
+## 2026-12-07: Update to 12.1.1
+
+- **Base:** `v12.1.1` (branch `usl/v12.1.1`). Production runs `12.1.0`,
+  image `sha-2d3d0f3`.
+- **Target:** final tag `v12.1.1` (`e3b9a7f`). It has 38 commits after
+  `v12.1.0`. Most are security fixes (websocket, session, file upload,
+  markdown parser, OpenPGP signatures, config write access).
+- **Branch:** `v12.1.1` plus the USL commits of `usl/v12.1.0`. This
+  includes the voice notes commit of PR #2. The merge commit of PR #2 adds
+  no content, so the cherry-pick skips it. No conflict. The USL diff is
+  the same as on `usl/v12.1.0`.
+
+### Decisions
+
+- No STOP item.
+- REVIEW, accepted: `server/public/model/config.go` adds the access tag
+  `manage_system_write` to `SiteURL` and to the SMTP settings. Only
+  `manage_system` or local mode can write them now. It also removes empty
+  plugin state entries. No new default, and no change to `OpenIdSettings`.
+- Feature flags, defaults, prepackaged plugins, workflows: no change.
+- Database: no new migration. The old image `sha-2d3d0f3` can run on the
+  database again. Back up the database before the deploy all the same.
+- Denylist: no match.
+
+### Tests
+
+- `go test ./channels/app/oauthproviders/... ./config/` passes. The
+  `config` tests need a local PostgreSQL. A temporary `postgres:17-alpine`
+  container with the test settings of `server/build/docker-compose.common.yml`
+  gave it.
+- `go build ./cmd/mattermost` passes for darwin/arm64 and linux/amd64.
+- `usl/check-upstream.sh --no-fetch v12.1.1` on the new branch: nothing
+  stops the update.
+- Not done yet: the image build, the deploy, and the checks in
+  `features.md`.
+
 ## 2026-11-12: Update to 12.1.0
 
 - **Base:** `v12.1.0` (branch `usl/v12.1.0`). Production runs `12.0.2`,
