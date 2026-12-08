@@ -59,7 +59,7 @@
     "hoist-non-react-statics": "3.3.2",
     "html-to-react": "1.6.0",
     "ipaddr.js": "2.1.0",
-    "katex": "0.16.21",
+    "katex": "0.18.2",
     "localforage": "1.10.0",
     "localforage-observable": "2.1.1",
     "lodash": "4.18.1",
