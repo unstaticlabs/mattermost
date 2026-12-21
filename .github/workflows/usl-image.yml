@@ -8,6 +8,12 @@
 # and the upstream server/build/Dockerfile, unchanged: that Dockerfile
 # downloads the package from MM_PACKAGE, so a local web server hands it the
 # package that this job built.
+#
+# Since 12.2, the upstream Dockerfile starts from the Chainguard images of
+# the mattermost.com organisation, and only Mattermost can pull them. This
+# job gives the public Chainguard images in their place, as the comment at
+# the top of that Dockerfile tells. The digests pin them: refresh the
+# digests at each update.
 name: USL image
 
 on:
@@ -85,12 +91,16 @@ jobs:
       - name: Build and push the image
         env:
           IMAGE: ghcr.io/unstaticlabs/mattermost-team-edition:${{ steps.tag.outputs.tag }}
+          BASE_IMAGE: cgr.dev/chainguard/static:latest-glibc@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80
+          BUILDER_IMAGE: cgr.dev/chainguard/go:latest-dev@sha256:3f8c96dae68692d22b5af615818d9985a085c4ba7dbebf553e60828bf98f30b4
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 --directory server/dist &
           trap 'kill %1' EXIT
           sleep 1
           docker build --network host --platform linux/amd64 \
             --build-arg MM_PACKAGE=http://127.0.0.1:8000/mattermost-team-linux-amd64.tar.gz \
+            --build-arg BASE_IMAGE="${BASE_IMAGE}" \
+            --build-arg BUILDER_IMAGE="${BUILDER_IMAGE}" \
             --label org.opencontainers.image.source=https://github.com/unstaticlabs/mattermost \
             --label org.opencontainers.image.revision="${GITHUB_SHA}" \
             -t "${IMAGE}" server/build
