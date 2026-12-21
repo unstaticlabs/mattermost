@@ -3,6 +3,81 @@
 Write the newest entry at the top. Each entry gives the target, the
 decisions about the STOP and REVIEW items, and the result.
 
+## 2026-12-21: Update to 12.2.1
+
+- **Base:** `v12.2.1` (branch `usl/v12.2.1`). Production runs `12.1.1`,
+  image `sha-169258f`.
+- **Target:** final tag `v12.2.1` (`24c611d`). It has 424 commits after
+  `v12.1.1`. `v12.1.2` is older than `v12.2.1`, and `v12.2.1` is the newest
+  final release.
+- **Branch:** `v12.2.1` plus the USL commits of `usl/v12.1.1`. The empty
+  commit that started the image build for 12.1.1 is not on the new branch.
+  Two conflicts, both clear:
+  - `server/config/client.go`: upstream removed `CWSURL` from the limited
+    config. The USL lines for the OpenID button stay. `CWSURL` stays
+    removed.
+  - `.github/workflows/docs-preview-fork.yml`: upstream removed the job
+    `update-initial-status`. Only the USL guard on the job `deploy` stays.
+- **New USL change:** the upstream Dockerfile now starts from the
+  Chainguard images of the mattermost.com organisation. Only Mattermost
+  can pull them (`unauthorized`). `usl-image.yml` gives the public
+  Chainguard images in their place, with pinned digests, as the comment
+  in the Dockerfile tells. The public package repository has all the
+  packages that the Dockerfile installs. Refresh the digests at each
+  update.
+
+### Decisions
+
+- STOP, accepted: `server/channels/app/oauth.go` and
+  `server/channels/web/oauth.go`. `CompleteOAuth`, `LoginByOAuth`, and
+  `CreateOAuthUser` also return if they created the user, for the audit
+  log. The token response is now read with a limit of 1 MiB. The provider
+  interface does not change, so the USL provider compiles without a
+  change.
+- STOP, accepted: `server/config/client.go` moves many values from the
+  limited config to the full config. The OpenID button values stay in the
+  limited config (F2).
+- STOP, accepted: the feature flags `SamlResponseXMLLimits`,
+  `WebSocketFrameLimits`, and `ContentTypeHeaderLimit` are `true`. They
+  are security limits on request size. Keep them on.
+- STOP, accepted: the feature flag `PropertyFieldPermissionsV3` is `true`.
+  It changes the payload of the property fields, and adds no feature for
+  the users. Upstream converts the stored settings also when it is off.
+- REVIEW, accepted: `RestrictUnauthenticatedWebappPlugins` is `true` for a
+  new install only. An app migration sets it to `false` on an existing
+  install, so nothing changes.
+- REVIEW, accepted: `login.tsx` shows the guest magic link only with a
+  guest licence. The OpenID button does not change.
+- REVIEW, accepted: `server/build/Dockerfile` changes the base from
+  distroless Debian to Chainguard Wolfi, and the final stage starts
+  `FROM scratch`. The user is still `2000`, and `mmctl` for the
+  healthcheck is still in `/mattermost/bin`. See the new USL change above.
+- REVIEW, accepted: `server/build/release.mk` changes only the FIPS checks
+  and the config generator. The USL build is not FIPS.
+- REVIEW: prepackaged Calls goes to v1.12.7, Jira to v5.1.1, Playbooks to
+  v2.12.3, Agents to v2.13.0, Boards to v10.2.0, and MS Calendar to
+  v2.0.1. Automatic prepackaged installs are off, so the server keeps
+  the plugins that it has.
+- Database: migrations `000236` to `000241`, `000243`, and `000244` are
+  new. Back up the database before the deploy. Without the backup, you
+  cannot go back to `sha-169258f`.
+- Workflows: the new upstream workflows run on pull requests, on
+  `master`, or by hand. `generate-changelog.yml` has a new schedule, but
+  its first job runs only in `mattermost/mattermost`. No workflow runs on
+  a push to `usl/**`.
+- Denylist: no match.
+
+### Tests
+
+- `go test ./channels/app/oauthproviders/... ./config/` passes. The
+  `config` tests used a temporary `postgres:17-alpine` container.
+- `GOOS=linux GOARCH=amd64 go build ./cmd/mattermost` passes.
+- `git diff --stat v12.2.1..usl/v12.2.1 -- server/enterprise` is empty
+  (F4).
+- `usl/check-upstream.sh --no-fetch v12.2.1` on the new branch: nothing
+  stops the update.
+- Not done yet: the deploy and the checks in `features.md`.
+
 ## 2026-12-07: Update to 12.1.1
 
 - **Base:** `v12.1.1` (branch `usl/v12.1.1`). Production runs `12.1.0`,
