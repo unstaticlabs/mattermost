@@ -80,3 +80,37 @@ the code under `server/enterprise/`.
 
 Check: run `git diff --stat v<version>..usl/v<version> -- server/enterprise`.
 The output must be empty.
+
+## F5. Files larger than the Cloudflare request limit
+
+Cloudflare refuses a request body above 100 MB. The web client sends a file
+above 50 MiB in chunks of 50 MiB, through the upload session API
+(`/api/v4/uploads`). A smaller file uses one request, the same as upstream.
+
+MEGA S4 cannot append to an object. It refuses a multipart upload with two
+copy sources, and it refuses a mix of copied and uploaded parts (tested on
+2026-12-29). So the server collects the chunks in `/tmp/mattermost-upload-<id>`
+and sends the complete file to S4 in one upload.
+
+| Part | Where |
+|---|---|
+| The chunks in the web client | `webapp/channels/src/actions/file_actions.ts` |
+| The spool file | `server/channels/app/upload_spool.go`, `UploadData` in `upload.go` |
+| No text extraction above 90 MiB | `ExtractContentFromFileInfo` in `server/channels/app/file.go` |
+
+The rules:
+
+- The deployment must set `MM_FILESETTINGS_AMAZONS3REQUESTTIMEOUTMILLISECONDS`
+  above the default of 30 seconds. A file of 500 MiB needs about 32 seconds.
+- The last request must end in 100 seconds, or Cloudflare stops it. Do not
+  raise the file limit far above 500 MiB without a new measurement.
+- The spool file is on one server. Do not run two servers without a change here.
+- The server removes the spool file of an unfinished upload after 24 hours,
+  when the next upload session starts.
+- A channel bookmark still uses one request, so its limit is 100 MB.
+
+Checks:
+
+1. In `server/`, run `go test ./channels/app -run Upload`.
+2. In `webapp/channels/`, run `npx jest src/actions/file_actions.test.ts`.
+3. Upload a file above 100 MB in the web client, and download it again.

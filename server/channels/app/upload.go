@@ -162,6 +162,10 @@ func (a *App) CreateUploadSession(rctx request.CTX, us *model.UploadSession) (*m
 		}
 	}
 
+	if a.usesUploadSpool(us) {
+		removeOldUploadSpools(rctx)
+	}
+
 	us, storeErr := a.Srv().Store().UploadSession().Save(us)
 	if storeErr != nil {
 		return nil, model.NewAppError("CreateUploadSession", "app.upload.create.save.app_error", nil, "", http.StatusInternalServerError).Wrap(storeErr)
@@ -238,7 +242,12 @@ func (a *App) UploadData(rctx request.CTX, us *model.UploadSession, rd io.Reader
 	}
 	var err *model.AppError
 	var written int64
-	if us.FileOffset == 0 {
+	useSpool := a.usesUploadSpool(us)
+	if useSpool {
+		if us.FileOffset < us.FileSize {
+			written, err = writeUploadSpool(us, lr)
+		}
+	} else if us.FileOffset == 0 {
 		// new upload
 		written, err = a.WriteFile(lr, uploadPath)
 		if err != nil && written == 0 {
@@ -281,6 +290,12 @@ func (a *App) UploadData(rctx request.CTX, us *model.UploadSession, rd io.Reader
 		return nil, nil
 	}
 
+	if useSpool {
+		if err = a.flushUploadSpool(rctx, us, uploadPath); err != nil {
+			return nil, err
+		}
+	}
+
 	// upload is done, create FileInfo
 	file, err := a.FileReader(uploadPath)
 	if err != nil {
@@ -320,6 +335,9 @@ func (a *App) UploadData(rctx request.CTX, us *model.UploadSession, rd io.Reader
 				map[string]any{"Filename": us.Filename, "Width": info.Width, "Height": info.Height}, "", http.StatusBadRequest)
 		}
 
+	}
+
+	if info.IsImage() && !info.IsSvg() && info.Size <= maxInMemoryFileSize {
 		nameWithoutExtension := info.Name[:strings.LastIndex(info.Name, ".")]
 		info.PreviewPath = filepath.Dir(info.Path) + "/" + nameWithoutExtension + "_preview." + getFileExtFromMimeType(info.MimeType)
 		info.ThumbnailPath = filepath.Dir(info.Path) + "/" + nameWithoutExtension + "_thumb." + getFileExtFromMimeType(info.MimeType)

@@ -31,6 +31,10 @@ export interface UploadFile {
     onError: (err: string | ServerError, clientId: string, channelId: string, rootId: string) => void;
 }
 
+// Cloudflare refuses a request body above 100 MB, so a larger file goes through
+// the upload session API in several requests.
+export const UPLOAD_CHUNK_SIZE = 50 * 1024 * 1024;
+
 export function uploadFile({file, name, type, rootId, channelId, clientId, onProgress, onSuccess, onError}: UploadFile, isBookmark?: boolean): ThunkActionFunc<XMLHttpRequest> {
     return (dispatch, getState) => {
         dispatch({type: FileTypes.UPLOAD_FILES_REQUEST});
@@ -42,22 +46,40 @@ export function uploadFile({file, name, type, rootId, channelId, clientId, onPro
 
         const xhr = new XMLHttpRequest();
 
-        xhr.open('POST', url, true);
+        const openRequest = (requestUrl: string) => {
+            xhr.open('POST', requestUrl, true);
 
-        const client4Headers = Client4.getOptions({method: 'POST'}).headers;
-        Object.keys(client4Headers).forEach((client4Header) => {
-            const client4HeaderValue = client4Headers[client4Header];
-            if (client4HeaderValue) {
-                xhr.setRequestHeader(client4Header, client4HeaderValue);
+            const client4Headers = Client4.getOptions({method: 'POST'}).headers;
+            Object.keys(client4Headers).forEach((client4Header) => {
+                const client4HeaderValue = client4Headers[client4Header];
+                if (client4HeaderValue) {
+                    xhr.setRequestHeader(client4Header, client4HeaderValue);
+                }
+            });
+
+            xhr.setRequestHeader('Accept', 'application/json');
+
+            const connectionId = getConnectionId(getState());
+            if (connectionId) {
+                xhr.setRequestHeader('Connection-Id', connectionId);
             }
-        });
+        };
 
-        xhr.setRequestHeader('Accept', 'application/json');
+        // The server gives bookmark files a special owner only on the normal route.
+        const useChunks = file.size > UPLOAD_CHUNK_SIZE && !isBookmark;
+        const uploadsUrl = `${Client4.getBaseRoute()}/uploads`;
+        let uploadId = '';
+        let chunkStart = 0;
 
-        const connectionId = getConnectionId(getState());
-        if (connectionId) {
-            xhr.setRequestHeader('Connection-Id', connectionId);
-        }
+        // All the requests use the same XMLHttpRequest, so abort() on the returned
+        // object always stops the upload.
+        const sendChunk = () => {
+            openRequest(`${uploadsUrl}/${uploadId}`);
+            xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+            xhr.send(file.slice(chunkStart, chunkStart + UPLOAD_CHUNK_SIZE));
+        };
+
+        openRequest(useChunks ? uploadsUrl : url);
 
         const formData = new FormData();
         formData.append('channel_id', channelId);
@@ -66,7 +88,10 @@ export function uploadFile({file, name, type, rootId, channelId, clientId, onPro
 
         if (onProgress && xhr.upload) {
             xhr.upload.onprogress = (event) => {
-                const percent = Math.floor((event.loaded / event.total) * 100);
+                if (useChunks && !uploadId) {
+                    return;
+                }
+                const percent = useChunks ? Math.floor(((chunkStart + event.loaded) / file.size) * 100) : Math.floor((event.loaded / event.total) * 100);
                 const filePreviewInfo = {
                     clientId,
                     name,
@@ -79,8 +104,22 @@ export function uploadFile({file, name, type, rootId, channelId, clientId, onPro
 
         if (onSuccess) {
             xhr.onload = () => {
-                if (xhr.status === 201 && xhr.readyState === 4) {
-                    const response = JSON.parse(xhr.response);
+                if (useChunks && xhr.readyState === 4) {
+                    if (xhr.status === 201 && !uploadId) {
+                        uploadId = JSON.parse(xhr.response).id;
+                        sendChunk();
+                        return;
+                    }
+                    if (xhr.status === 204) {
+                        chunkStart += UPLOAD_CHUNK_SIZE;
+                        sendChunk();
+                        return;
+                    }
+                }
+
+                const chunksDone = useChunks && xhr.status === 200;
+                if ((xhr.status === 201 || chunksDone) && xhr.readyState === 4) {
+                    const response = chunksDone ? {file_infos: [JSON.parse(xhr.response)], client_ids: [clientId]} : JSON.parse(xhr.response);
                     const data = response.file_infos.map((fileInfo: FileInfo, index: number) => {
                         return {
                             ...fileInfo,
@@ -162,7 +201,12 @@ export function uploadFile({file, name, type, rootId, channelId, clientId, onPro
             };
         }
 
-        xhr.send(formData);
+        if (useChunks) {
+            xhr.setRequestHeader('Content-Type', 'application/json');
+            xhr.send(JSON.stringify({channel_id: channelId, filename: name, file_size: file.size}));
+        } else {
+            xhr.send(formData);
+        }
 
         return xhr;
     };
