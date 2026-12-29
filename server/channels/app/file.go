@@ -1720,6 +1720,11 @@ func (a *App) ExtractContentFromFileInfo(rctx request.CTX, fileInfo *model.FileI
 		return nil
 	}
 
+	// USL: some extractors hold the complete file in memory.
+	if fileInfo.Size > maxInMemoryFileSize {
+		return nil
+	}
+
 	logger := rctx.Logger().With(mlog.String("file_info_id", fileInfo.Id))
 	logger.Debug("Extracting content from file", mlog.String("extension", fileInfo.Extension))
 

@@ -9,6 +9,10 @@
 stop    server/cmd/mattermost/main.go
 stop    server/config/client.go
 
+stop    server/channels/app/upload.go
+stop    server/channels/app/file.go
+stop    webapp/channels/src/actions/file_actions.ts
+
 # The OpenID provider uses these interfaces and this flow.
 stop    server/einterfaces/oauthproviders.go
 stop    server/channels/app/oauth.go
@@ -19,6 +23,10 @@ stop    server/channels/api4/oauth.go
 review  server/public/model/config.go
 review  server/public/model/user.go
 review  webapp/channels/src/components/login/login.tsx
+
+# The upload session API and the S3 store, for the large files.
+review  server/channels/api4/upload.go
+review  server/platform/shared/filestore/s3store.go
 
 # The image build in .github/workflows/usl-image.yml.
 review  server/build/Dockerfile

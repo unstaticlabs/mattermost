@@ -3,6 +3,12 @@
 Write the newest entry at the top. Each entry gives the target, the
 decisions about the STOP and REVIEW items, and the result.
 
+## 2026-12-29: Add large file uploads to 12.1.1
+
+- **Base:** no upstream change. One USL feature is new:
+  [F5](features.md#f5-files-larger-than-the-cloudflare-request-limit).
+- Database: no migration. The old image `sha-169258f` can run again.
+
 ## 2026-12-07: Update to 12.1.1
 
 - **Base:** `v12.1.1` (branch `usl/v12.1.1`). Production runs `12.1.0`,
